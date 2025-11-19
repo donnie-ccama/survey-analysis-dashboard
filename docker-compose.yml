@@ -1,0 +1,40 @@
+version: '3.8'
+
+services:
+  sjca-survey-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sjca-survey-app
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    volumes:
+      # Mount the data directory if you need to load survey files
+      - ./data:/app/data:ro
+    networks:
+      - sjca-network
+
+  # Optional: Development mode service
+  sjca-survey-app-dev:
+    image: node:18-alpine
+    container_name: sjca-survey-app-dev
+    working_dir: /app
+    command: npm run dev
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+    profiles:
+      - dev
+    networks:
+      - sjca-network
+
+networks:
+  sjca-network:
+    driver: bridge
