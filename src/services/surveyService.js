@@ -188,3 +188,10 @@ class SurveyService {
 
 // Export singleton instance
 export const surveyService = new SurveyService();
+// Add to your component
+const handleFileUpload = async (files) => {
+  const data = await Promise.all(
+    Array.from(files).map(file => surveyService.loadFromFile(file))
+  );
+  // Process loaded data
+};
