@@ -19,6 +19,9 @@ import BarChartIcon from '@mui/icons-material/BarChart';
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import WarningIcon from '@mui/icons-material/Warning';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
+import DescriptionIcon from '@mui/icons-material/Description';
+import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 
 // Import view components
 import ExecutiveOverview from './components/ExecutiveOverview';
@@ -27,12 +30,18 @@ import SurveyAnalysis from './components/SurveyAnalysis';
 import ComparativeAnalysis from './components/ComparativeAnalysis';
 import TemporalTrends from './components/TemporalTrends';
 import AreasOfConcern from './components/AreasOfConcern';
+import ChatAgent from './components/ChatAgent';
+import SurveyLibrary from './components/SurveyLibrary';
+import DataImport from './components/DataImport';
 
 const drawerWidth = 260;
 
 const menuItems = [
   { text: 'Executive Overview', icon: <DashboardIcon />, component: 'overview' },
   { text: 'Query Interface', icon: <SearchIcon />, component: 'query' },
+  { text: 'AI Assistant', icon: <SmartToyIcon />, component: 'chat' },
+  { text: 'Survey Library', icon: <DescriptionIcon />, component: 'library' },
+  { text: 'Import Data', icon: <CloudUploadIcon />, component: 'import' },
   { text: 'Survey Analysis', icon: <BarChartIcon />, component: 'survey' },
   { text: 'Comparisons', icon: <CompareArrowsIcon />, component: 'compare' },
   { text: 'Trends', icon: <TrendingUpIcon />, component: 'trends' },
@@ -48,6 +57,12 @@ function App() {
         return <ExecutiveOverview />;
       case 'query':
         return <QueryInterface />;
+      case 'chat':
+        return <ChatAgent />;
+      case 'library':
+        return <SurveyLibrary />;
+      case 'import':
+        return <DataImport />;
       case 'survey':
         return <SurveyAnalysis />;
       case 'compare':

@@ -1,8 +1,98 @@
 import * as XLSX from 'xlsx';
+import Fuse from 'fuse.js';
 
 class SurveyService {
   constructor() {
     this.cache = null;
+    this.fuse = null;
+  }
+
+  /**
+   * Initialize search index
+   */
+  initializeSearch(data) {
+    const options = {
+      keys: [
+        'constituency',
+        'surveyType',
+        'surveyYear',
+        'timestamp'
+      ],
+      threshold: 0.3,
+      includeScore: true
+    };
+    this.fuse = new Fuse(data, options);
+  }
+
+  /**
+   * Search survey data using Fuse.js
+   */
+  searchData(query) {
+    // Ensure we have data
+    if (!this.cache) {
+      // If no cache, we can't search synchronously. 
+      // The caller should have called getAllSurveyData() first.
+      // But we can try to generate it if it's just mock data.
+      this.cache = this.generateMockData();
+    }
+    
+    if (!this.fuse) {
+      this.initializeSearch(this.cache);
+    }
+
+    if (!query) return this.cache;
+
+    if (!this.fuse) return [];
+
+    const results = this.fuse.search(query);
+    return results.map(result => result.item);
+  }
+
+  /**
+   * Get list of available surveys (Mock implementation)
+   */
+  async getAvailableSurveys() {
+    // In a real app, this would list files from the server/drive
+    const surveys = [
+      { id: 1, name: 'Employee Culture & Climate 2025', type: 'Culture & Climate', year: 2025, constituency: 'Employees', date: '2025-05-15' },
+      { id: 2, name: 'Parent Satisfaction 2025', type: 'General Survey', year: 2025, constituency: 'Parents', date: '2025-05-10' },
+      { id: 3, name: 'Student Safety Survey 2025', type: 'Safety', year: 2025, constituency: 'Students', date: '2025-04-20' },
+      { id: 4, name: 'Faculty Compensation 2024', type: 'Compensation & Benefits', year: 2024, constituency: 'Faculty', date: '2024-11-15' },
+      { id: 5, name: '3rd Grade Experience 2024', type: '3rd Grade Survey', year: 2024, constituency: 'Students', date: '2024-05-20' },
+      { id: 6, name: 'Employee Culture & Climate 2024', type: 'Culture & Climate', year: 2024, constituency: 'Employees', date: '2024-05-15' },
+      { id: 7, name: 'Parent Satisfaction 2024', type: 'General Survey', year: 2024, constituency: 'Parents', date: '2024-05-10' },
+      { id: 8, name: 'Employee Culture & Climate 2023', type: 'Culture & Climate', year: 2023, constituency: 'Employees', date: '2023-05-15' },
+      { id: 9, name: 'Parent Satisfaction 2023', type: 'General Survey', year: 2023, constituency: 'Parents', date: '2023-05-10' },
+      { id: 10, name: 'Employee Culture & Climate 2022', type: 'Culture & Climate', year: 2022, constituency: 'Employees', date: '2022-05-15' },
+    ];
+    return surveys;
+  }
+
+  /**
+   * Download survey data as Excel file
+   */
+  async downloadSurvey(survey) {
+    // Get all data (or fetch specific data for this survey)
+    const allData = await this.getAllSurveyData();
+    
+    // Filter data to match the requested survey
+    // In a real app, you might fetch the specific file content
+    const surveyData = allData.filter(item => 
+      item.surveyYear === survey.year && 
+      item.constituency === survey.constituency &&
+      (item.surveyType === survey.type || survey.type === 'General Survey') // Loose matching for mock data
+    );
+
+    // If no data matches exactly, just give some mock data for the download to work
+    const dataToExport = surveyData.length > 0 ? surveyData : allData.slice(0, 50);
+
+    // Create workbook
+    const ws = XLSX.utils.json_to_sheet(dataToExport);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Survey Data");
+
+    // Generate file and trigger download
+    XLSX.writeFile(wb, `${survey.name.replace(/\s+/g, '_')}.xlsx`);
   }
 
   /**
@@ -25,6 +115,101 @@ class SurveyService {
     const mockData = this.generateMockData();
     this.cache = mockData;
     return mockData;
+  }
+
+  /**
+   * Import data from file and add to master database
+   */
+  async importData(file) {
+    const newData = await this.loadFromFile(file);
+    
+    // Validate data
+    const validationErrors = this.validateData(newData);
+    if (validationErrors.length > 0) {
+      return { success: false, errors: validationErrors };
+    }
+
+    if (!this.cache) {
+      await this.getAllSurveyData();
+    }
+    this.cache = [...this.cache, ...newData];
+    // Re-initialize search index with new data
+    this.initializeSearch(this.cache);
+    return { success: true, count: newData.length };
+  }
+
+  /**
+   * Validate transformed data
+   */
+  validateData(data) {
+    const errors = [];
+    if (!data || data.length === 0) {
+      errors.push("File contains no data.");
+      return errors;
+    }
+
+    // Limit error reporting to first 20 errors to avoid flooding
+    const MAX_ERRORS = 20;
+
+    for (let i = 0; i < data.length; i++) {
+      if (errors.length >= MAX_ERRORS) {
+        errors.push(`...and ${data.length - i} more errors.`);
+        break;
+      }
+
+      const row = data[i];
+      const rowNum = i + 2; // +1 for 0-based, +1 for header
+      
+      // Check required fields
+      if (!row.constituency) errors.push(`Row ${rowNum}: Missing 'Constituency'`);
+      if (!row.surveyType) errors.push(`Row ${rowNum}: Missing 'Survey Type'`);
+      if (!row.surveyYear) errors.push(`Row ${rowNum}: Missing 'Year'`);
+      
+      // Check data types
+      if (row.surveyYear && isNaN(row.surveyYear)) {
+        errors.push(`Row ${rowNum}: Invalid Year '${row.surveyYear}'`);
+      }
+      
+      // Check scores (optional but if present must be numeric)
+      const scoreFields = ['overallSatisfaction', 'communication', 'leadership', 'resources', 'workEnvironment', 'professionalDevelopment', 'compensation', 'benefits', 'curriculum', 'facilities', 'safety'];
+      scoreFields.forEach(field => {
+        if (row[field] !== undefined && row[field] !== '' && row[field] !== null && isNaN(parseFloat(row[field]))) {
+          errors.push(`Row ${rowNum}: Invalid score for '${field}'`);
+        }
+      });
+    }
+
+    return errors;
+  }
+
+  /**
+   * Download data template
+   */
+  downloadTemplate() {
+    const headers = [
+      {
+        Timestamp: '2025-01-01',
+        Constituency: 'Employees',
+        'Survey Type': 'Culture & Climate',
+        Year: 2025,
+        overallSatisfaction: 5,
+        communication: 4,
+        leadership: 3,
+        resources: 4,
+        workEnvironment: 5,
+        professionalDevelopment: 4,
+        compensation: 3,
+        benefits: 4,
+        curriculum: '',
+        facilities: 5,
+        safety: 5
+      }
+    ];
+    
+    const ws = XLSX.utils.json_to_sheet(headers);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Template");
+    XLSX.writeFile(wb, "Survey_Data_Template.xlsx");
   }
 
   /**
@@ -61,13 +246,13 @@ class SurveyService {
    */
   transformSurveyData(rawData, filename) {
     // Extract constituency and survey type from filename or data
-    const constituency = this.extractConstituency(filename);
-    const surveyType = this.extractSurveyType(filename);
+    const fileConstituency = this.extractConstituency(filename);
+    const fileSurveyType = this.extractSurveyType(filename);
     
     return rawData.map(row => ({
       timestamp: row.Timestamp || row.timestamp || new Date().toISOString(),
-      constituency,
-      surveyType,
+      constituency: row.Constituency || fileConstituency,
+      surveyType: row['Survey Type'] || row.surveyType || fileSurveyType,
       surveyYear: row.Year || new Date(row.Timestamp || Date.now()).getFullYear(),
       ...row
     }));

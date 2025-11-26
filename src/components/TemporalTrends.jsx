@@ -26,14 +26,17 @@ import {
 } from 'recharts';
 import { surveyService } from '../services/surveyService';
 
-const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7c7c', '#8dd1e1'];
+const COLORS = [
+  '#8884d8', '#82ca9d', '#ffc658', '#ff7c7c', '#8dd1e1', 
+  '#a4de6c', '#d0ed57', '#ffc0cb', '#40e0d0', '#ff6347', '#ba55d3'
+];
 
 function TemporalTrends() {
   const [loading, setLoading] = useState(true);
   const [allData, setAllData] = useState([]);
-  const [selectedMetric, setSelectedMetric] = useState('responses');
+  const [selectedMetric, setSelectedMetric] = useState('scores');
   const [trendData, setTrendData] = useState([]);
-  const [constituencies, setConstituencies] = useState([]);
+  const [categories, setCategories] = useState([]);
 
   useEffect(() => {
     loadData();
@@ -50,8 +53,21 @@ function TemporalTrends() {
       const data = await surveyService.getAllSurveyData();
       setAllData(data);
       
-      const uniqueConstituencies = [...new Set(data.map(item => item.constituency))];
-      setConstituencies(uniqueConstituencies);
+      // Define categories to track
+      const trackableCategories = [
+        'overallSatisfaction',
+        'communication',
+        'leadership',
+        'resources',
+        'workEnvironment',
+        'professionalDevelopment',
+        'compensation',
+        'benefits',
+        'curriculum',
+        'facilities',
+        'safety'
+      ];
+      setCategories(trackableCategories);
       
       setLoading(false);
     } catch (error) {
@@ -68,37 +84,32 @@ function TemporalTrends() {
       const date = new Date(item.timestamp);
       const year = item.surveyYear || date.getFullYear();
       const month = date.getMonth() + 1;
-      const key = `${year}-${String(month).padStart(2, '0')}`;
+      const timeKey = `${year}-${String(month).padStart(2, '0')}`;
       
-      if (!timeGroups[key]) {
-        timeGroups[key] = {
-          period: key,
+      if (!timeGroups[timeKey]) {
+        timeGroups[timeKey] = {
+          period: timeKey,
           year,
           month,
           total: 0,
-          byConstituency: {}
+          byCategory: {}
         };
         
-        constituencies.forEach(constituency => {
-          timeGroups[key].byConstituency[constituency] = { count: 0, values: [] };
+        categories.forEach(category => {
+          timeGroups[timeKey].byCategory[category] = { count: 0, sum: 0 };
         });
       }
       
-      timeGroups[key].total++;
+      timeGroups[timeKey].total++;
       
-      if (timeGroups[key].byConstituency[item.constituency]) {
-        timeGroups[key].byConstituency[item.constituency].count++;
-        
-        // Collect numeric values
-        Object.entries(item).forEach(([key, value]) => {
-          if (!['timestamp', 'constituency', 'surveyType', 'surveyYear'].includes(key)) {
-            const numVal = parseFloat(value);
-            if (!isNaN(numVal)) {
-              timeGroups[key].byConstituency[item.constituency].values.push(numVal);
-            }
-          }
-        });
-      }
+      // Aggregate scores for each category
+      categories.forEach(category => {
+        const val = parseFloat(item[category]);
+        if (!isNaN(val)) {
+          timeGroups[timeKey].byCategory[category].count++;
+          timeGroups[timeKey].byCategory[category].sum += val;
+        }
+      });
     });
     
     // Convert to array and sort by period
@@ -111,16 +122,14 @@ function TemporalTrends() {
           total: group.total
         };
         
-        // Add constituency-specific metrics
-        constituencies.forEach(constituency => {
-          const constData = group.byConstituency[constituency];
-          result[`${constituency}_count`] = constData.count;
+        // Add category-specific metrics
+        categories.forEach(category => {
+          const catData = group.byCategory[category];
           
-          if (constData.values.length > 0) {
-            result[`${constituency}_avg`] = 
-              (constData.values.reduce((a, b) => a + b, 0) / constData.values.length).toFixed(2);
+          if (catData.count > 0) {
+            result[category] = (catData.sum / catData.count).toFixed(2);
           } else {
-            result[`${constituency}_avg`] = 0;
+            result[category] = null; // No data for this category in this period
           }
         });
         
@@ -131,11 +140,7 @@ function TemporalTrends() {
   };
 
   const getChartDataKeys = () => {
-    if (selectedMetric === 'responses') {
-      return constituencies.map(constituency => `${constituency}_count`);
-    } else {
-      return constituencies.map(constituency => `${constituency}_avg`);
-    }
+    return categories;
   };
 
   if (loading) {
@@ -158,17 +163,12 @@ function TemporalTrends() {
       {/* Controls */}
       <Card sx={{ mb: 3 }}>
         <CardContent>
-          <FormControl fullWidth>
-            <InputLabel>Metric to Track</InputLabel>
-            <Select
-              value={selectedMetric}
-              onChange={(e) => setSelectedMetric(e.target.value)}
-              label="Metric to Track"
-            >
-              <MenuItem value="responses">Response Count</MenuItem>
-              <MenuItem value="scores">Average Scores</MenuItem>
-            </Select>
-          </FormControl>
+          <Typography variant="subtitle1" gutterBottom>
+            Tracking Average Scores by Category
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            The chart below shows the average satisfaction scores for different categories over time.
+          </Typography>
         </CardContent>
       </Card>
 
@@ -178,9 +178,9 @@ function TemporalTrends() {
         <Grid item xs={12}>
           <Paper sx={{ p: 2 }}>
             <Typography variant="h6" gutterBottom>
-              {selectedMetric === 'responses' ? 'Response Volume' : 'Average Scores'} Over Time
+              Category Satisfaction Trends
             </Typography>
-            <ResponsiveContainer width="100%" height={400}>
+            <ResponsiveContainer width="100%" height={500}>
               <LineChart data={trendData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis 
@@ -189,7 +189,7 @@ function TemporalTrends() {
                   textAnchor="end" 
                   height={80}
                 />
-                <YAxis />
+                <YAxis domain={[0, 5]} />
                 <Tooltip />
                 <Legend />
                 {getChartDataKeys().map((key, index) => (
@@ -199,7 +199,8 @@ function TemporalTrends() {
                     dataKey={key}
                     stroke={COLORS[index % COLORS.length]}
                     strokeWidth={2}
-                    name={key.replace('_count', '').replace('_avg', '')}
+                    connectNulls
+                    name={key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
                   />
                 ))}
               </LineChart>
