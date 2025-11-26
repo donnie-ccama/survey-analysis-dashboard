@@ -1,0 +1,9 @@
+```json
+{
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
+```
+
+This tells Vercel to send all requests to `index.html` so React Router can handle them.
